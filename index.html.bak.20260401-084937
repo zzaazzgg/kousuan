@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>口算题生成器</title>
+    <link rel="stylesheet" href="./styles.css?v=2026.04.01.16" />
+    <link rel="stylesheet" href="./print.css?v=2026.04.01.16" media="print" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hero">
+        <h1>口算题生成器</h1>
+        <p class="hero-copy">自定义版式、题型与分配，快速生成适合打印的口算题纸。</p>
+        <div class="hero-meta">
+          <span id="versionLabel"></span>
+          <span id="summaryLabel" class="hero-pill hero-pill-soft"></span>
+          <span id="layoutSummaryLabel" class="hero-pill"></span>
+          <span id="pageBadge" class="hero-pill hero-pill-accent">未生成</span>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <section class="panel controls-panel">
+          <div class="panel-heading panel-heading-rich">
+            <div>
+              <p class="panel-kicker">Control Deck</p>
+              <h2>统一控制版式、分配与题型参数</h2>
+              <p class="panel-subtitle">先设版式与分配，再逐个精修题型规则，最后一键生成可打印题纸。</p>
+            </div>
+
+            <details class="tool-menu">
+              <summary class="tool-menu-trigger">工具</summary>
+              <div class="tool-menu-panel">
+                <section class="settings-tools">
+                  <article class="tool-card">
+                    <div>
+                      <p class="panel-kicker">配置工具</p>
+                      <h3>导入 / 导出设置</h3>
+                    </div>
+                    <div class="tool-actions">
+                      <button id="exportSettingsButton" class="ghost-button" type="button">导出设置</button>
+                      <button id="importSettingsButton" class="ghost-button" type="button">导入设置</button>
+                      <input id="importSettingsInput" type="file" accept="application/json" hidden />
+                    </div>
+                  </article>
+
+                  <article class="tool-card">
+                    <div>
+                      <p class="panel-kicker">WebDAV</p>
+                      <h3>同步配置 JSON</h3>
+                    </div>
+                    <div class="tool-grid">
+                      <label class="field">
+                        <span>服务地址</span>
+                        <input id="webdavUrl" data-webdav-field="url" type="url" placeholder="https://example.com/dav/" />
+                      </label>
+                      <label class="field">
+                        <span>用户名</span>
+                        <input id="webdavUsername" data-webdav-field="username" type="text" autocomplete="username" />
+                      </label>
+                      <label class="field">
+                        <span>密码</span>
+                        <input id="webdavPassword" data-webdav-field="password" type="password" autocomplete="current-password" />
+                      </label>
+                      <label class="field">
+                        <span>文件名</span>
+                        <input id="webdavFilePath" data-webdav-field="filePath" type="text" placeholder="mental-math-settings.json" />
+                      </label>
+                    </div>
+                    <div class="tool-actions">
+                      <button id="webdavUploadButton" class="secondary-button" type="button">上传到 WebDAV</button>
+                      <button id="webdavDownloadButton" class="ghost-button" type="button">从 WebDAV 拉取</button>
+                    </div>
+                  </article>
+                </section>
+
+                <p id="configToolStatus" class="tool-status" data-state="info">设置工具已就绪。</p>
+              </div>
+            </details>
+          </div>
+
+          <div class="top-grid">
+            <article class="field-card emphasis-card">
+              <span>试卷版式</span>
+              <div class="layout-grid">
+                <label class="field span-2">
+                  <span>试卷标题</span>
+                  <input id="paperTitleInput" type="text" placeholder="例如：四年级数学练习" />
+                </label>
+                <label class="field">
+                  <span>每行题数</span>
+                  <input id="layoutColumns" type="number" min="2" max="8" step="1" />
+                </label>
+                <label class="field">
+                  <span>每列题数</span>
+                  <input id="layoutRows" type="number" min="5" max="40" step="1" />
+                </label>
+                <label class="field">
+                  <span>每页题数</span>
+                  <input id="layoutPerPage" type="number" min="10" max="300" step="1" />
+                </label>
+                <label class="field">
+                  <span>页数</span>
+                  <input id="layoutPageCount" type="number" min="1" max="20" step="1" />
+                </label>
+              </div>
+            </article>
+
+            <article class="field-card summary-card accent-card">
+              <span>分配状态</span>
+              <strong id="allocationStatus">等待计算</strong>
+              <small id="allocationDetail"></small>
+              <div class="summary-meta-stack">
+                <small id="fixedCountLabel"></small>
+                <small id="ratioCountLabel"></small>
+              </div>
+            </article>
+          </div>
+
+          <section class="allocation-groups">
+            <div class="allocation-header">
+              <div class="allocation-header-copy">
+                <p class="panel-kicker">Question Types</p>
+                <p class="allocation-subtitle">把常用题型做成独立配置块，按需启用、分配和备注。</p>
+              </div>
+              <h3>在这里统一添加题型、切换分配模式并设置题量</h3>
+              <div class="allocation-controls-grid">
+                <label class="field field-block allocation-mode-control">
+                  <span>分配模式</span>
+                  <div id="distributionModeGroup" class="radio-group"></div>
+                </label>
+                <label class="field field-block allocation-mode-control">
+                  <span>排列方式</span>
+                  <div id="arrangementModeGroup" class="radio-group"></div>
+                </label>
+              </div>
+              <div id="allocationAddButtons" class="add-group-buttons compact-add-group-buttons"></div>
+            </div>
+            <div id="allocationConfigurator" class="allocation-configurator"></div>
+          </section>
+
+          <p id="errorBanner" class="error-banner" hidden></p>
+
+          <div class="actions">
+            <button id="generateButton" class="primary-button" type="button">生成题纸</button>
+            <button id="exportPdfButton" class="secondary-button" type="button">导出 PDF</button>
+          </div>
+        </section>
+
+        <section class="panel question-panel">
+          <div class="panel-heading panel-heading-rich preview-heading">
+            <div>
+              <p class="panel-kicker">Preview Desk</p>
+              <h2 id="previewTitle">题纸预览</h2>
+              <p class="panel-subtitle">右侧实时预览生成结果，确认版式后即可导出打印。</p>
+            </div>
+          </div>
+
+          <div id="emptyState" class="empty-state" hidden><div class="empty-state-illustration"></div><strong>先添加并启用题型</strong><span>生成后这里会显示题纸分页预览、题号分布和打印排版效果。</span></div>
+          <div class="paper-scroller">
+            <div id="paperList" class="paper-list" aria-live="polite"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <template id="pageTemplate">
+      <section class="question-page">
+        <header class="page-header">
+          <p class="page-title"></p>
+          <p class="page-date">日期：____________</p>
+        </header>
+        <div class="question-grid"></div>
+      </section>
+    </template>
+
+    <template id="questionTemplate">
+      <article class="question-item">
+        <span class="question-no"></span>
+        <div class="question-text"></div>
+      </article>
+    </template>
+
+    <script src="./config.js?v=2026.04.01.16"></script>
+    <script src="./generators.js?v=2026.04.01.16"></script>
+    <script src="./app.js?v=2026.04.01.16"></script>
+  </body>
+</html>

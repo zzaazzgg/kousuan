@@ -1,0 +1,186 @@
+@page {
+  size: A4 portrait;
+  margin: 6mm;
+}
+
+body {
+  background: white;
+}
+
+.hero,
+.controls-panel,
+.question-panel > .panel-heading,
+.preview-note,
+.empty-state {
+  display: none !important;
+}
+
+.app-shell,
+.panel,
+.paper-list,
+.question-page {
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  border: 0;
+  box-shadow: none;
+  background: white;
+}
+
+.paper-scroller {
+  overflow: visible;
+}
+
+.question-page {
+  width: 100% !important;
+  break-after: page;
+  page-break-after: always;
+}
+
+.question-page:last-child {
+  break-after: auto;
+  page-break-after: auto;
+}
+
+.page-header {
+  display: grid !important;
+  gap: 1.4mm;
+  margin-bottom: 2.2mm;
+}
+
+.page-title,
+.page-date {
+  margin: 0;
+}
+
+.page-title {
+  justify-self: center;
+  text-align: center;
+  font-size: 10pt;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.page-date {
+  justify-self: end;
+  width: 100%;
+  text-align: right;
+  font-size: 8.5pt;
+  font-weight: 700;
+}
+
+.question-grid {
+  display: grid;
+  gap: 1.6mm 2.8mm;
+}
+
+.question-item {
+  display: flex;
+  gap: 2mm;
+  min-height: 6.2mm;
+  padding: 0;
+  border-bottom: 1px dashed #c3cfd6;
+}
+
+.question-item.is-formula {
+  min-height: 19mm;
+}
+
+.question-no {
+  display: none;
+}
+
+.question-text {
+  font-size: 8.1pt;
+  font-weight: 700;
+}
+
+.formula-question {
+  display: grid;
+  gap: 1mm;
+  width: 100%;
+}
+
+.formula-prompt {
+  font-size: 8.2pt;
+  font-weight: 700;
+}
+
+.formula-workspace {
+  display: grid;
+  gap: 1.1mm;
+  min-height: 12mm;
+  padding: 1.2mm 1.4mm;
+  border: .35mm dashed #b49876;
+  border-radius: 1.2mm;
+}
+
+.formula-line {
+  display: block;
+  min-height: 4mm;
+  border-bottom: .25mm dashed #cfbea7;
+}
+
+.vertical-question {
+  display: grid;
+  gap: .3mm;
+  width: 100%;
+  line-height: 1;
+  font-size: 7.1pt;
+  font-variant-numeric: tabular-nums;
+  justify-items: end;
+}
+
+.vertical-standard {
+  padding-right: 1mm;
+}
+
+.vertical-line {
+  min-height: 2.2mm;
+  min-width: 10mm;
+  text-align: right;
+}
+
+.vertical-line-bottom {
+  display: grid;
+  grid-template-columns: 2.5mm auto;
+  gap: .4mm;
+  align-items: end;
+}
+
+.vertical-value {
+  min-width: 7mm;
+  text-align: right;
+}
+
+.vertical-answer-line {
+  width: 10mm;
+  min-height: 2.1mm;
+  border-top: .45mm solid currentColor;
+}
+
+.vertical-division {
+  justify-items: start;
+}
+
+.vertical-quotient {
+  width: 9mm;
+  min-height: 2.2mm;
+  margin-left: 4mm;
+  border-bottom: .45mm solid currentColor;
+}
+
+.vertical-division-main {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: .6mm;
+  align-items: end;
+}
+
+.vertical-division-shell {
+  min-width: 8mm;
+  padding: .2mm .8mm 0 1.2mm;
+  border-top: .45mm solid currentColor;
+  border-left: .45mm solid currentColor;
+  text-align: right;
+}

@@ -1,0 +1,987 @@
+const STORAGE_KEYS = {
+  settings: "mental_math_current_settings",
+  webdav: "mental_math_webdav_settings",
+};
+
+const RANGE_CHECKS = [
+  ["leftMin", "leftMax"],
+  ["rightMin", "rightMax"],
+  ["minuendMin", "minuendMax"],
+  ["subtrahendMin", "subtrahendMax"],
+  ["dividendMin", "dividendMax"],
+  ["divisorMin", "divisorMax"],
+  ["quotientMin", "quotientMax"],
+  ["remainderMin", "remainderMax"],
+  ["resultMin", "resultMax"],
+  ["additionLeftMin", "additionLeftMax"],
+  ["additionRightMin", "additionRightMax"],
+  ["additionResultMin", "additionResultMax"],
+  ["subtractionMinuendMin", "subtractionMinuendMax"],
+  ["subtractionSubtrahendMin", "subtractionSubtrahendMax"],
+  ["subtractionResultMin", "subtractionResultMax"],
+  ["multiplicationLeftMin", "multiplicationLeftMax"],
+  ["multiplicationRightMin", "multiplicationRightMax"],
+  ["multiplicationResultMin", "multiplicationResultMax"],
+  ["divisionDividendMin", "divisionDividendMax"],
+  ["divisionDivisorMin", "divisionDivisorMax"],
+  ["divisionQuotientMin", "divisionQuotientMax"],
+];
+
+function loadWebDavSettings() {
+  try {
+    return {
+      url: "",
+      username: "",
+      password: "",
+      filePath: "mental-math-settings.json",
+      ...(JSON.parse(localStorage.getItem(STORAGE_KEYS.webdav) || "{}")),
+    };
+  } catch {
+    return { url: "", username: "", password: "", filePath: "mental-math-settings.json" };
+  }
+}
+
+function loadPersistedSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.settings);
+    if (!raw) return buildDefaultState();
+    return normalizeImportedState(JSON.parse(raw));
+  } catch {
+    return buildDefaultState();
+  }
+}
+
+const state = {
+  ...loadPersistedSettings(),
+  webdav: loadWebDavSettings(),
+};
+
+const viewState = {
+  openSettingsGroupId: null,
+};
+
+const elements = {
+  allocationAddButtons: document.querySelector("#allocationAddButtons"),
+  allocationConfigurator: document.querySelector("#allocationConfigurator"),
+  allocationDetail: document.querySelector("#allocationDetail"),
+  allocationStatus: document.querySelector("#allocationStatus"),
+  arrangementModeGroup: document.querySelector("#arrangementModeGroup"),
+  configToolStatus: document.querySelector("#configToolStatus"),
+  distributionModeGroup: document.querySelector("#distributionModeGroup"),
+  emptyState: document.querySelector("#emptyState"),
+  errorBanner: document.querySelector("#errorBanner"),
+  exportPdfButton: document.querySelector("#exportPdfButton"),
+  exportSettingsButton: document.querySelector("#exportSettingsButton"),
+  forceRefreshButton: document.querySelector("#forceRefreshButton"),
+  fixedCountLabel: document.querySelector("#fixedCountLabel"),
+  generateButton: document.querySelector("#generateButton"),
+  importSettingsButton: document.querySelector("#importSettingsButton"),
+  importSettingsInput: document.querySelector("#importSettingsInput"),
+  layoutColumns: document.querySelector("#layoutColumns"),
+  layoutPageCount: document.querySelector("#layoutPageCount"),
+  layoutPerPage: document.querySelector("#layoutPerPage"),
+  layoutRows: document.querySelector("#layoutRows"),
+  paperTitleInput: document.querySelector("#paperTitleInput"),
+  layoutSummaryLabel: document.querySelector("#layoutSummaryLabel"),
+  pageBadge: document.querySelector("#pageBadge"),
+  pageTemplate: document.querySelector("#pageTemplate"),
+  paperList: document.querySelector("#paperList"),
+  previewTitle: document.querySelector("#previewTitle"),
+  questionTemplate: document.querySelector("#questionTemplate"),
+  ratioCountLabel: document.querySelector("#ratioCountLabel"),
+  summaryLabel: document.querySelector("#summaryLabel"),
+  latestVersionLabel: document.querySelector("#latestVersionLabel"),
+  updateNowButton: document.querySelector("#updateNowButton"),
+  updateToast: document.querySelector("#updateToast"),
+  settingsDetails: document.querySelector(".mm-settings"),
+  versionLabel: document.querySelector("#versionLabel"),
+  webdavDownloadButton: document.querySelector("#webdavDownloadButton"),
+  webdavFilePath: document.querySelector("#webdavFilePath"),
+  webdavPassword: document.querySelector("#webdavPassword"),
+  webdavUploadButton: document.querySelector("#webdavUploadButton"),
+  webdavUrl: document.querySelector("#webdavUrl"),
+  webdavUsername: document.querySelector("#webdavUsername"),
+};
+
+function shuffle(list) {
+  return [...list].sort(() => Math.random() - 0.5);
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("\"", "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function getTotalQuestions() {
+  return state.layout.pageCount * state.layout.perPage;
+}
+
+function getLayoutCapacity() {
+  return state.layout.columns * state.layout.rows;
+}
+
+function getGroupsByType(type) {
+  return state.groups.filter((group) => group.type === type);
+}
+
+function findGroup(groupId) {
+  return state.groups.find((group) => group.id === groupId);
+}
+
+function getAlphabetSuffix(index) {
+  let value = index + 1;
+  let suffix = "";
+  while (value > 0) {
+    value -= 1;
+    suffix = String.fromCharCode(65 + (value % 26)) + suffix;
+    value = Math.floor(value / 26);
+  }
+  return suffix;
+}
+
+function syncGroupLabels(groups = state.groups) {
+  GROUP_TYPE_ORDER.forEach((type) => {
+    const sameTypeGroups = groups.filter((group) => group.type === type);
+    if (sameTypeGroups.length === 1) {
+      sameTypeGroups[0].label = TYPE_SCHEMAS[type].label;
+      return;
+    }
+    sameTypeGroups.forEach((group, index) => {
+      group.label = `${TYPE_SCHEMAS[type].label} ${getAlphabetSuffix(index)}`;
+    });
+  });
+  return groups;
+}
+
+function getNextGroupLabel(type) {
+  const count = getGroupsByType(type).length;
+  return count === 0 ? TYPE_SCHEMAS[type].label : `${TYPE_SCHEMAS[type].label} ${getAlphabetSuffix(count)}`;
+}
+
+function mergeGroupConfig(type, config = {}) {
+  return { ...clone(TYPE_SCHEMAS[type].defaults), ...config };
+}
+
+function renderRadioGroup(options, currentValue, name, attr) {
+  return options.map(([value, label]) => `
+    <label class="radio-chip">
+      <input type="radio" name="${name}" ${attr}="${value}" ${currentValue === value ? "checked" : ""} />
+      <span class="chip-label">${label}</span>
+    </label>
+  `).join("");
+}
+
+function renderField(groupId, [key, label], value) {
+  return `<label class="field"><span>${label}</span><input data-group-id="${groupId}" data-config-field="${key}" type="number" value="${value}" /></label>`;
+}
+
+function renderChecks(groupId, checks, config) {
+  return checks.map(([key, label]) => `
+    <label class="field bool-field">
+      <input data-group-id="${groupId}" data-config-field="${key}" type="checkbox" ${config[key] ? "checked" : ""} />
+      <span>${label}</span>
+    </label>
+  `).join("");
+}
+
+function renderOperators(group) {
+  return `
+    <div class="field field-block">
+      <span>允许运算符</span>
+      <div class="operator-group">
+        ${OPS.map((op) => `
+          <label class="operator-chip">
+            <input data-group-id="${group.id}" data-op="${op}" type="checkbox" ${group.config.operators.includes(op) ? "checked" : ""} />
+            <span class="chip-label">${op}</span>
+          </label>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderAllocationConfigurator(counts = {}) {
+  elements.allocationConfigurator.replaceChildren();
+  if (state.groups.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "allocation-empty";
+    empty.textContent = "添加题型后，在这里统一设置固定题数或比例权重。";
+    elements.allocationConfigurator.appendChild(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  state.groups.forEach((group) => {
+    const schema = TYPE_SCHEMAS[group.type];
+    const row = document.createElement("article");
+    row.className = `allocation-row${group.enabled ? "" : " is-disabled"}`;
+    row.innerHTML = `
+      <div class="allocation-row-main">
+        <div class="allocation-row-meta">
+          <label class="toggle allocation-toggle">
+            <input class="allocation-enabled" data-group-id="${group.id}" data-group-field="enabled" type="checkbox" ${group.enabled ? "checked" : ""} />
+            <span class="toggle-track"></span>
+            <span class="toggle-mark"></span>
+          </label>
+          <div class="allocation-meta-text">
+            <div class="allocation-meta-head">
+              <div class="allocation-title-block">
+                <span class="group-type-badge">${group.label}</span>
+              </div>
+              <div class="allocation-row-actions">
+                <button class="allocation-settings-button" data-toggle-settings-id="${group.id}" type="button">${viewState.openSettingsGroupId === group.id ? "收起设置" : "详细设置"}</button>
+                <button class="allocation-remove-button" data-remove-group-id="${group.id}" type="button">删除</button>
+              </div>
+            </div>
+            <div class="allocation-row-remark">
+              <input class="allocation-remark-input" data-group-id="${group.id}" data-group-field="remark" type="text" value="${escapeHtml(group.remark || "")}" placeholder="备注（可选）" aria-label="备注" />
+            </div>
+          </div>
+        </div>
+        <div class="allocation-row-fields">
+          <span class="allocation-row-count">${state.distributionMode === "fixed" ? `每页 ${counts[group.id] || 0} 题` : `已分配 ${counts[group.id] || 0} 题`}</span>
+          <label class="field compact-metric-field">
+            <span>固定题数</span>
+            <input data-group-id="${group.id}" data-group-field="fixedCount" type="number" min="0" step="1" value="${group.fixedCount}" ${state.distributionMode !== "fixed" ? "disabled" : ""} />
+          </label>
+          <label class="field compact-metric-field">
+            <span>比例权重</span>
+            <input data-group-id="${group.id}" data-group-field="ratioWeight" type="number" min="1" step="1" value="${group.ratioWeight}" ${state.distributionMode !== "ratio" ? "disabled" : ""} />
+          </label>
+        </div>
+      </div>
+    `;
+    if (viewState.openSettingsGroupId === group.id) {
+      const panel = document.createElement("section");
+      panel.className = "allocation-settings-panel";
+      panel.innerHTML = `<div class="advanced-fields allocation-settings-fields">${buildGroupFields(group, schema).join("")}</div>`;
+      row.appendChild(panel);
+    }
+    fragment.appendChild(row);
+  });
+  elements.allocationConfigurator.appendChild(fragment);
+}
+
+function renderBlankControls(group) {
+  if (!("blankDistribution" in group.config)) return "";
+  return `
+    <div class="field field-block span-2">
+      <span>填空位置</span>
+      <div class="blank-grid">
+        <label class="field">
+          <span>分配方式</span>
+          <select data-group-id="${group.id}" data-config-field="blankDistribution">
+            ${BLANK_DISTRIBUTION_OPTIONS.map(([value, label]) => `<option value="${value}" ${group.config.blankDistribution === value ? "selected" : ""}>${label}</option>`).join("")}
+          </select>
+        </label>
+        <label class="field">
+          <span>结果填空比例</span>
+          <input data-group-id="${group.id}" data-config-field="blankResultWeight" type="number" value="${group.config.blankResultWeight}" />
+        </label>
+        <label class="field">
+          <span>左项填空比例</span>
+          <input data-group-id="${group.id}" data-config-field="blankLeftWeight" type="number" value="${group.config.blankLeftWeight}" />
+        </label>
+        <label class="field">
+          <span>右项填空比例</span>
+          <input data-group-id="${group.id}" data-config-field="blankRightWeight" type="number" value="${group.config.blankRightWeight}" />
+        </label>
+      </div>
+      <small class="field-hint">${group.config.blankDistribution === "random" ? "平均随机时会在左项、右项、结果之间平均分布。" : "比例越大越容易生成该类填空；填 0 表示不出该类题。"}</small>
+    </div>
+  `;
+}
+
+function renderAllocationAddButtons() {
+  elements.allocationAddButtons.innerHTML = GROUP_TYPE_ORDER.map((type) => `
+    <button class="add-group-button" data-add-type="${type}" type="button">添加${TYPE_SCHEMAS[type].label}</button>
+  `).join("");
+}
+
+function renderGlobalControls() {
+  elements.paperTitleInput.value = state.layout.paperTitle || "";
+  elements.layoutColumns.value = String(state.layout.columns);
+  elements.layoutRows.value = String(state.layout.rows);
+  elements.layoutPerPage.value = String(state.layout.perPage);
+  elements.layoutPageCount.value = String(state.layout.pageCount);
+  elements.distributionModeGroup.innerHTML = renderRadioGroup(GLOBAL_ALLOCATION_OPTIONS, state.distributionMode, "distribution-mode", "data-distribution-mode");
+  elements.arrangementModeGroup.innerHTML = renderRadioGroup(ARRANGEMENT_OPTIONS, state.arrangementMode, "arrangement-mode", "data-arrangement-mode");
+  elements.previewTitle.textContent = `${state.layout.columns} 列 × ${state.layout.rows} 行，${state.arrangementMode === "grouped" ? "同类集中" : "随机混排"}`;
+}
+
+function renderFormulaSpaceControls(group) {
+  return `
+    <div class="field field-block span-2 mixed-section">
+      <div class="mixed-section-grid">
+        <label class="field">
+          <span>加减空白行数</span>
+          <input data-group-id="${group.id}" data-config-field="addSubSpaceLines" type="number" min="2" max="10" step="1" value="${group.config.addSubSpaceLines}" />
+        </label>
+        <label class="field">
+          <span>乘除空白行数</span>
+          <input data-group-id="${group.id}" data-config-field="mulDivSpaceLines" type="number" min="2" max="12" step="1" value="${group.config.mulDivSpaceLines}" />
+        </label>
+      </div>
+    </div>
+  `;
+}
+
+function renderMixedSection(group, fields, checks, active) {
+  return `
+    <div class="field field-block span-2 mixed-section${active ? "" : " is-inactive"}">
+      <div class="mixed-section-grid">
+        ${fields.map((field) => renderField(group.id, field, group.config[field[0]])).join("")}
+        ${renderChecks(group.id, checks, group.config)}
+      </div>
+    </div>
+  `;
+}
+
+function renderMixedOperationFields(group) {
+  const activeOps = new Set(group.config.operators);
+  return [
+    renderOperators(group),
+    renderField(group.id, ["steps", "步数"], group.config.steps),
+    renderChecks(group.id, TYPE_SCHEMAS.mixedOperation.checks, group.config),
+    renderMixedSection(group, [
+      ["additionLeftMin", "左最小"],
+      ["additionLeftMax", "左最大"],
+      ["additionRightMin", "右最小"],
+      ["additionRightMax", "右最大"],
+      ["additionResultMin", "结果最小"],
+      ["additionResultMax", "结果最大"],
+    ], [
+      ["additionAllowCarry", "允许进位"],
+      ["additionAllowZero", "允许 0"],
+    ], activeOps.has("+")),
+    renderMixedSection(group, [
+      ["subtractionMinuendMin", "被减数最小"],
+      ["subtractionMinuendMax", "被减数最大"],
+      ["subtractionSubtrahendMin", "减数最小"],
+      ["subtractionSubtrahendMax", "减数最大"],
+      ["subtractionResultMin", "结果最小"],
+      ["subtractionResultMax", "结果最大"],
+    ], [
+      ["subtractionAllowBorrow", "允许退位"],
+      ["subtractionAllowZeroResult", "允许结果为 0"],
+      ["subtractionDisallowNegative", "禁止负数"],
+    ], activeOps.has("-")),
+    renderMixedSection(group, [
+      ["multiplicationLeftMin", "被乘数最小"],
+      ["multiplicationLeftMax", "被乘数最大"],
+      ["multiplicationRightMin", "乘数最小"],
+      ["multiplicationRightMax", "乘数最大"],
+      ["multiplicationResultMin", "结果最小"],
+      ["multiplicationResultMax", "结果最大"],
+    ], [["multiplicationAllowZero", "允许 0"]], activeOps.has("×")),
+    renderMixedSection(group, [
+      ["divisionDividendMin", "被除数最小"],
+      ["divisionDividendMax", "被除数最大"],
+      ["divisionDivisorMin", "除数最小"],
+      ["divisionDivisorMax", "除数最大"],
+      ["divisionQuotientMin", "商最小"],
+      ["divisionQuotientMax", "商最大"],
+    ], [["divisionAvoidFraction", "不出现分数"]], activeOps.has("÷")),
+  ].filter(Boolean);
+}
+
+function buildGroupFields(group, schema) {
+  if (group.type === "mixedOperation") return renderMixedOperationFields(group);
+
+  const fields = [
+    renderBlankControls(group),
+    ...schema.fields.map((field) => renderField(group.id, field, group.config[field[0]])),
+    renderChecks(group.id, schema.checks, group.config),
+  ].filter(Boolean);
+
+  if (group.type === "formula" || group.type === "mixedOperation") fields.splice(1, 0, renderOperators(group));
+  if (group.type === "formula") fields.push(renderFormulaSpaceControls(group));
+  return fields;
+}
+
+function captureUiState() {
+  return { scrollY: window.scrollY };
+}
+
+function restoreUiState(uiState) {
+  window.scrollTo({ top: uiState.scrollY });
+}
+
+function showToolStatus(message, type = "info") {
+  elements.configToolStatus.textContent = message;
+  elements.configToolStatus.dataset.state = type;
+}
+
+function persistWebDavSettings() {
+  localStorage.setItem(STORAGE_KEYS.webdav, JSON.stringify(state.webdav));
+}
+
+function persistCurrentSettings() {
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(serializeSettings()));
+}
+
+function sanitizeGroup(rawGroup, index = 0) {
+  const schema = TYPE_SCHEMAS[rawGroup.type];
+  if (!schema) return null;
+  return {
+    id: rawGroup.id || createId(rawGroup.type),
+    type: rawGroup.type,
+    enabled: rawGroup.enabled !== false,
+    label: rawGroup.label || `${schema.label}${index ? ` ${index + 1}` : ""}`,
+    remark: rawGroup.remark || "",
+    fixedCount: Math.max(0, +rawGroup.fixedCount || 0),
+    ratioWeight: Math.max(1, +rawGroup.ratioWeight || 1),
+    config: mergeGroupConfig(rawGroup.type, rawGroup.config),
+  };
+}
+
+function normalizeLegacyPayload(payload) {
+  if (!payload?.types) return buildDefaultState();
+  const nextState = buildDefaultState();
+  nextState.layout.pageCount = Math.max(1, +payload.pageCount || 1);
+  nextState.groups = GROUP_TYPE_ORDER
+    .map((type) => {
+      const config = payload.types[type];
+      if (!config || config.enabled === false) return null;
+      const group = createGroup(type, TYPE_SCHEMAS[type].label);
+      group.fixedCount = Math.max(0, +config.fixedCount || 0);
+      group.ratioWeight = Math.max(1, +config.ratioWeight || 1);
+      group.enabled = config.enabled !== false;
+      group.remark = config.remark || "";
+      group.config = mergeGroupConfig(type, config);
+      return group;
+    })
+    .filter(Boolean);
+  syncGroupLabels(nextState.groups);
+  nextState.distributionMode = nextState.groups.every((group) => group.fixedCount > 0 && group.ratioWeight <= 1) ? "fixed" : "ratio";
+  return nextState;
+}
+
+function normalizeImportedState(payload) {
+  if (payload.groups) {
+    const nextState = buildDefaultState();
+    nextState.layout = { ...nextState.layout, ...(payload.layout || {}) };
+    if (!payload.layout && payload.pageCount) nextState.layout.pageCount = Math.max(1, +payload.pageCount || 1);
+    nextState.distributionMode = GLOBAL_ALLOCATION_OPTIONS.some(([value]) => value === payload.distributionMode) ? payload.distributionMode : "ratio";
+    nextState.arrangementMode = ARRANGEMENT_OPTIONS.some(([value]) => value === payload.arrangementMode) ? payload.arrangementMode : "mixed";
+    nextState.groups = syncGroupLabels((payload.groups || []).map(sanitizeGroup).filter(Boolean));
+    return nextState;
+  }
+  return normalizeLegacyPayload(payload);
+}
+
+function serializeSettings() {
+  return {
+    version: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    layout: state.layout,
+    distributionMode: state.distributionMode,
+    arrangementMode: state.arrangementMode,
+    groups: state.groups,
+  };
+}
+
+function applyImportedSettings(payload) {
+  const nextState = normalizeImportedState(payload);
+  const defaultLayout = buildDefaultState().layout;
+  state.layout = {
+    paperTitle: typeof nextState.layout.paperTitle === "string" ? nextState.layout.paperTitle : defaultLayout.paperTitle,
+    columns: Math.max(2, +nextState.layout.columns || 4),
+    rows: Math.max(5, +nextState.layout.rows || 25),
+    perPage: Math.max(10, +nextState.layout.perPage || 100),
+    pageCount: Math.max(1, +nextState.layout.pageCount || 1),
+  };
+  state.distributionMode = nextState.distributionMode;
+  state.arrangementMode = nextState.arrangementMode;
+  state.groups = nextState.groups;
+  renderPages();
+}
+
+function exportSettingsToFile() {
+  const blob = new Blob([JSON.stringify(serializeSettings(), null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `mental-math-settings-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+  showToolStatus("设置已导出。", "success");
+}
+
+async function importSettingsFromFile(file) {
+  const text = await file.text();
+  applyImportedSettings(JSON.parse(text));
+  showToolStatus("设置已导入。", "success");
+}
+
+function getWebDavRequestOptions(method, body) {
+  const encoded = btoa(unescape(encodeURIComponent(`${state.webdav.username}:${state.webdav.password}`)));
+  return {
+    method,
+    headers: {
+      Authorization: `Basic ${encoded}`,
+      "Content-Type": "application/json",
+    },
+    body,
+  };
+}
+
+async function uploadSettingsToWebDav() {
+  if (!state.webdav.url || !state.webdav.filePath) throw new Error("请先填写 WebDAV 地址和文件名。");
+  const targetUrl = new URL(state.webdav.filePath, state.webdav.url).toString();
+  const response = await fetch(targetUrl, getWebDavRequestOptions("PUT", JSON.stringify(serializeSettings(), null, 2)));
+  if (!response.ok) throw new Error(`上传失败：${response.status}`);
+  showToolStatus("已上传到 WebDAV。", "success");
+}
+
+async function downloadSettingsFromWebDav() {
+  if (!state.webdav.url || !state.webdav.filePath) throw new Error("请先填写 WebDAV 地址和文件名。");
+  const targetUrl = new URL(state.webdav.filePath, state.webdav.url).toString();
+  const response = await fetch(targetUrl, getWebDavRequestOptions("GET"));
+  if (!response.ok) throw new Error(`拉取失败：${response.status}`);
+  applyImportedSettings(await response.json());
+  showToolStatus("已从 WebDAV 拉取设置。", "success");
+}
+
+function validateLayout() {
+  if (state.layout.columns < 2) return "每行题数至少为 2。";
+  if (state.layout.rows < 5) return "每列题数至少为 5。";
+  if (state.layout.perPage < 10) return "每页题数至少为 10。";
+  if (state.layout.pageCount < 1) return "页数至少为 1。";
+  if (state.layout.perPage > getLayoutCapacity()) return "每页题数不能超过每行题数 × 每列题数。";
+  return "";
+}
+
+function validateGroup(group) {
+  const { config } = group;
+  for (const [minKey, maxKey] of RANGE_CHECKS) {
+    if (minKey in config && maxKey in config && config[minKey] !== "" && config[maxKey] !== "" && +config[minKey] > +config[maxKey]) {
+      return `${group.label} 的范围设置不合法。`;
+    }
+  }
+  if ((group.type === "formula" || group.type === "mixedOperation") && config.operators.length === 0) return `${group.label} 至少保留一个运算符。`;
+  if (group.type !== "mixedOperation" && "blankDistribution" in config && config.blankDistribution === "ratio" && [+config.blankResultWeight, +config.blankLeftWeight, +config.blankRightWeight].every((value) => value <= 0)) {
+    return `${group.label} 的填空比例至少要有一项大于 0。`;
+  }
+  if (group.type === "formula" && (+config.addSubSpaceLines < 2 || +config.mulDivSpaceLines < 2)) return `${group.label} 的竖式留白行数至少为 2。`;
+  if (group.type === "formula" && config.operators.includes("-") && +config.leftMax < +config.rightMin) return `${group.label} 的减法范围无法生成。`;
+  if (group.type === "formula" && config.operators.includes("÷") && +config.leftMax < +config.rightMin) return `${group.label} 的除法范围无法生成。`;
+  return "";
+}
+
+function formatFixedCountSummary(groups, total, fixedTotal) {
+  const detail = groups.map((group) => `${group.label} ${Math.max(0, +group.fixedCount || 0)} 题`).join("；");
+  return `固定题数合计必须等于每页题数 ${total}。当前明细：${detail}。合计 ${fixedTotal} 题。`;
+}
+
+function resolveAllocations() {
+  const total = state.distributionMode === "fixed" ? state.layout.perPage : getTotalQuestions();
+  const enabledGroups = state.groups.filter((group) => group.enabled);
+  if (enabledGroups.length === 0) return { error: "请至少启用一个题型。" };
+
+  const counts = Object.fromEntries(enabledGroups.map((group) => [group.id, 0]));
+
+  if (state.distributionMode === "fixed") {
+    const fixedTotal = enabledGroups.reduce((sum, group) => sum + Math.max(0, +group.fixedCount || 0), 0);
+    if (fixedTotal !== total) return { error: formatFixedCountSummary(enabledGroups, total, fixedTotal) };
+    enabledGroups.forEach((group) => { counts[group.id] = Math.max(0, +group.fixedCount || 0); });
+    return { total, counts, fixedTotal, remaining: 0, ratioWeight: 0 };
+  }
+
+  const ratioWeight = enabledGroups.reduce((sum, group) => sum + Math.max(1, +group.ratioWeight || 1), 0);
+  const remainders = enabledGroups.map((group) => {
+    const exact = total * (Math.max(1, +group.ratioWeight || 1) / ratioWeight);
+    counts[group.id] = Math.floor(exact);
+    return { groupId: group.id, fraction: exact - Math.floor(exact) };
+  }).sort((a, b) => b.fraction - a.fraction);
+
+  let assigned = Object.values(counts).reduce((sum, value) => sum + value, 0);
+  for (let index = 0; index < total - assigned; index += 1) {
+    counts[remainders[index % remainders.length].groupId] += 1;
+  }
+
+  return {
+    total,
+    counts,
+    fixedTotal: 0,
+    remaining: total,
+    ratioWeight,
+  };
+}
+
+function refreshSummary() {
+  const layoutError = validateLayout();
+  const allocation = layoutError ? { error: layoutError } : resolveAllocations();
+  let error = allocation.error || "";
+
+  if (!error) {
+    for (const group of state.groups) {
+      if (!group.enabled) continue;
+      error = validateGroup(group);
+      if (error) break;
+    }
+  }
+
+  if (elements.summaryLabel) elements.summaryLabel.textContent = `准备生成 ${state.layout.pageCount} 页 / ${getTotalQuestions()} 题`;
+  if (elements.layoutSummaryLabel) elements.layoutSummaryLabel.textContent = `版式 ${state.layout.columns} × ${state.layout.rows}，每页 ${state.layout.perPage} 题`;
+  elements.allocationStatus.textContent = error ? "配置有冲突" : `${state.distributionMode === "fixed" ? "固定题数模式" : "比例补齐模式"}`;
+  elements.allocationDetail.textContent = error ? "请修正后再生成。" : `${state.arrangementMode === "grouped" ? "同类集中" : "随机混排"}，竖式计算始终排最后`;
+  elements.fixedCountLabel.textContent = state.distributionMode === "fixed" ? `每页固定合计 ${allocation.fixedTotal ?? 0} / ${state.layout.perPage}` : `可用格数 ${getLayoutCapacity()}`;
+  elements.ratioCountLabel.textContent = state.distributionMode === "ratio" ? `权重总和 ${allocation.ratioWeight ?? 0}` : `总页数 ${state.layout.pageCount}`;
+  elements.errorBanner.hidden = !error;
+  elements.errorBanner.textContent = error;
+  elements.generateButton.disabled = Boolean(error);
+  renderGlobalControls();
+  renderAllocationAddButtons();
+  renderAllocationConfigurator(allocation.counts || {});
+  return error ? null : allocation.counts;
+}
+
+function buildQuestionForGroup(group) {
+  return QUESTION_BUILDERS[group.type](group.config);
+}
+
+function buildPageQuestions(counts) {
+  const regularBundles = [];
+  const formulaBundles = [];
+
+  state.groups.forEach((group) => {
+    if (!group.enabled || !counts[group.id]) return;
+    const bundle = {
+      group,
+      questions: Array.from({ length: counts[group.id] }, () => buildQuestionForGroup(group)),
+    };
+    if (group.type === "formula") formulaBundles.push(bundle);
+    else regularBundles.push(bundle);
+  });
+
+  const regularEntries = state.arrangementMode === "grouped"
+    ? regularBundles.flatMap((bundle) => bundle.questions)
+    : shuffle(regularBundles.flatMap((bundle) => bundle.questions));
+  const formulaEntries = formulaBundles.flatMap((bundle) => bundle.questions);
+
+  return [...regularEntries, ...formulaEntries];
+}
+
+function buildQuestions(counts) {
+  if (state.distributionMode !== "fixed") return buildPageQuestions(counts);
+  return Array.from({ length: state.layout.pageCount }, () => buildPageQuestions(counts)).flat();
+}
+
+function renderQuestionContent(container, question) {
+  if (typeof question === "string") {
+    container.textContent = question;
+    return;
+  }
+  if (question.kind === "formula") {
+    const lines = Array.from({ length: Math.max(2, +question.workspaceLines || 2) }, () => "<span class=\"formula-line\"></span>").join("");
+    container.innerHTML = `
+      <div class="formula-question" aria-label="${question.prompt}">
+        <div class="formula-prompt">${question.prompt}</div>
+        <div class="formula-workspace" style="--formula-lines:${Math.max(2, +question.workspaceLines || 2)}">
+          ${lines}
+        </div>
+      </div>
+    `;
+  }
+}
+
+function renderPages() {
+  const uiState = captureUiState();
+  const counts = refreshSummary();
+  elements.paperList.replaceChildren();
+
+  if (!counts) {
+    elements.emptyState.hidden = false;
+    if (elements.pageBadge) elements.pageBadge.textContent = "未生成";
+    persistCurrentSettings();
+    restoreUiState(uiState);
+    return;
+  }
+
+  const questions = buildQuestions(counts);
+  elements.emptyState.hidden = questions.length !== 0;
+
+  const fragment = document.createDocumentFragment();
+  const pageWidth = Math.max(820, state.layout.columns * 240 + 80);
+  for (let pageIndex = 0; pageIndex < questions.length / state.layout.perPage; pageIndex += 1) {
+    const page = elements.pageTemplate.content.firstElementChild.cloneNode(true);
+    page.style.width = `${pageWidth}px`;
+    page.querySelector(".page-title").textContent = (state.layout.paperTitle || "").trim();
+    const grid = page.querySelector(".question-grid");
+    grid.style.gridTemplateColumns = `repeat(${state.layout.columns}, minmax(0, 1fr))`;
+
+    questions.slice(pageIndex * state.layout.perPage, (pageIndex + 1) * state.layout.perPage).forEach((question, index) => {
+      const item = elements.questionTemplate.content.firstElementChild.cloneNode(true);
+      if (typeof question !== "string" && question.kind === "formula") item.classList.add("is-formula");
+      renderQuestionContent(item.querySelector(".question-text"), question);
+      grid.appendChild(item);
+    });
+
+    fragment.appendChild(page);
+  }
+
+  elements.paperList.appendChild(fragment);
+  if (elements.pageBadge) elements.pageBadge.textContent = `${state.layout.pageCount} 页已生成`;
+  persistCurrentSettings();
+  restoreUiState(uiState);
+}
+
+function addGroup(type) {
+  state.groups.push(createGroup(type, getNextGroupLabel(type)));
+  syncGroupLabels();
+  renderPages();
+}
+
+function removeGroup(groupId) {
+  const group = findGroup(groupId);
+  if (!group) return;
+  if (!window.confirm(`确认删除“${group.label}”吗？`)) return;
+  if (viewState.openSettingsGroupId === groupId) viewState.openSettingsGroupId = null;
+  state.groups = state.groups.filter((group) => group.id !== groupId);
+  syncGroupLabels();
+  renderPages();
+}
+
+function toggleGroupSettings(groupId) {
+  viewState.openSettingsGroupId = viewState.openSettingsGroupId === groupId ? null : groupId;
+  renderPages();
+}
+
+function updateGroupValue(target) {
+  const group = findGroup(target.dataset.groupId || target.closest(".group-card")?.dataset.groupId);
+  if (!group) return;
+
+  if (target.classList.contains("allocation-enabled")) {
+    group.enabled = target.checked;
+    return;
+  }
+  if (target.dataset.groupField) {
+    if (target.dataset.groupField === "enabled") group.enabled = target.checked;
+    if (target.dataset.groupField === "remark") group.remark = target.value;
+    if (target.dataset.groupField === "fixedCount") group.fixedCount = Math.max(0, +target.value || 0);
+    if (target.dataset.groupField === "ratioWeight") group.ratioWeight = Math.max(1, +target.value || 1);
+    return;
+  }
+  if (target.dataset.op) {
+    const next = new Set(group.config.operators);
+    if (target.checked) next.add(target.dataset.op);
+    else next.delete(target.dataset.op);
+    group.config.operators = [...next];
+    return;
+  }
+  if (target.dataset.configField) {
+    if (target.type === "checkbox") group.config[target.dataset.configField] = target.checked;
+    else if (target.type === "number") group.config[target.dataset.configField] = target.value === "" ? "" : +target.value;
+    else group.config[target.dataset.configField] = target.value;
+  }
+}
+
+function updateLayoutField(target) {
+  if (target === elements.paperTitleInput) state.layout.paperTitle = target.value;
+  if (target === elements.layoutColumns) state.layout.columns = Math.max(2, +target.value || 2);
+  if (target === elements.layoutRows) state.layout.rows = Math.max(5, +target.value || 5);
+  if (target === elements.layoutPerPage) state.layout.perPage = Math.max(10, +target.value || 10);
+  if (target === elements.layoutPageCount) state.layout.pageCount = Math.max(1, +target.value || 1);
+}
+
+function updateWebDavField(event) {
+  state.webdav[event.target.dataset.webdavField] = event.target.value;
+  persistWebDavSettings();
+}
+
+const UPDATE_CHECK_INTERVAL_MS = 45 * 1000;
+let latestVersion = null;
+let lastUpdateCheckAt = 0;
+
+function buildCacheBustedUrl(version) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("v", version || "manual");
+  url.searchParams.set("ts", String(Date.now()));
+  return url.toString();
+}
+
+function forceReload(version) {
+  window.location.replace(buildCacheBustedUrl(version));
+}
+
+function showUpdateToast(version) {
+  if (!elements.updateToast || !elements.latestVersionLabel) return;
+  elements.latestVersionLabel.textContent = version;
+  elements.updateToast.hidden = false;
+}
+
+function hideUpdateToast() {
+  if (!elements.updateToast) return;
+  elements.updateToast.hidden = true;
+}
+
+async function fetchLatestVersion() {
+  const url = new URL("./version.json", window.location.href);
+  url.searchParams.set("ts", String(Date.now()));
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error("version fetch failed");
+  const data = await response.json();
+  if (!data || typeof data.version !== "string") throw new Error("invalid version payload");
+  return data.version.trim();
+}
+
+async function checkForUpdates({ force = false } = {}) {
+  const now = Date.now();
+  if (!force && now - lastUpdateCheckAt < UPDATE_CHECK_INTERVAL_MS) return;
+  lastUpdateCheckAt = now;
+  try {
+    const remoteVersion = await fetchLatestVersion();
+    if (!remoteVersion) return;
+    latestVersion = remoteVersion;
+    if (typeof APP_VERSION === "string" && remoteVersion !== APP_VERSION) {
+      showUpdateToast(remoteVersion);
+    } else {
+      hideUpdateToast();
+    }
+  } catch {
+    // ignore update check failures
+  }
+}
+
+function bindSettingsDismissal() {
+  const details = elements.settingsDetails;
+  if (!details) return;
+
+  document.addEventListener("click", (event) => {
+    if (!details.open) return;
+    if (details.contains(event.target)) return;
+    details.open = false;
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!details.open) return;
+    details.open = false;
+    details.querySelector("summary")?.focus();
+  });
+}
+
+function bindEvents() {
+  [elements.paperTitleInput, elements.layoutColumns, elements.layoutRows, elements.layoutPerPage, elements.layoutPageCount].forEach((input) => {
+    input.addEventListener("input", (event) => {
+      updateLayoutField(event.target);
+      persistCurrentSettings();
+    });
+  });
+
+  [elements.paperTitleInput, elements.layoutColumns, elements.layoutRows, elements.layoutPerPage, elements.layoutPageCount].forEach((input) => {
+    input.addEventListener("change", (event) => {
+      updateLayoutField(event.target);
+      renderPages();
+    });
+  });
+
+  elements.distributionModeGroup.addEventListener("change", (event) => {
+    if (!event.target.dataset.distributionMode) return;
+    state.distributionMode = event.target.dataset.distributionMode;
+    renderPages();
+  });
+
+  elements.arrangementModeGroup.addEventListener("change", (event) => {
+    if (!event.target.dataset.arrangementMode) return;
+    state.arrangementMode = event.target.dataset.arrangementMode;
+    renderPages();
+  });
+
+  elements.allocationAddButtons.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-add-type]");
+    if (!button) return;
+    addGroup(button.dataset.addType);
+  });
+
+  elements.allocationConfigurator.addEventListener("click", (event) => {
+    const settingsButton = event.target.closest("[data-toggle-settings-id]");
+    if (settingsButton) {
+      toggleGroupSettings(settingsButton.dataset.toggleSettingsId);
+      return;
+    }
+    const removeButton = event.target.closest("[data-remove-group-id]");
+    if (!removeButton) return;
+    removeGroup(removeButton.dataset.removeGroupId);
+  });
+
+  elements.allocationConfigurator.addEventListener("change", (event) => {
+    if (!event.target.dataset.groupId) return;
+    updateGroupValue(event.target);
+    renderPages();
+  });
+
+  elements.allocationConfigurator.addEventListener("input", (event) => {
+    if (!event.target.dataset.groupId) return;
+    updateGroupValue(event.target);
+    persistCurrentSettings();
+  });
+
+  elements.generateButton.addEventListener("click", renderPages);
+  elements.exportPdfButton.addEventListener("click", () => window.print());
+
+  elements.exportSettingsButton.addEventListener("click", exportSettingsToFile);
+  elements.importSettingsButton.addEventListener("click", () => elements.importSettingsInput.click());
+  elements.importSettingsInput.addEventListener("change", async (event) => {
+    if (!event.target.files?.[0]) return;
+    try {
+      await importSettingsFromFile(event.target.files[0]);
+    } catch (error) {
+      showToolStatus(`导入失败：${error.message}`, "error");
+    }
+    event.target.value = "";
+  });
+
+  [elements.webdavUrl, elements.webdavUsername, elements.webdavPassword, elements.webdavFilePath].forEach((input) => {
+    input.addEventListener("input", updateWebDavField);
+    input.addEventListener("change", updateWebDavField);
+  });
+
+  elements.webdavUploadButton.addEventListener("click", async () => {
+    try {
+      await uploadSettingsToWebDav();
+    } catch (error) {
+      showToolStatus(error.message, "error");
+    }
+  });
+
+  elements.webdavDownloadButton.addEventListener("click", async () => {
+    try {
+      await downloadSettingsFromWebDav();
+    } catch (error) {
+      showToolStatus(error.message, "error");
+    }
+  });
+
+  if (elements.forceRefreshButton) {
+    elements.forceRefreshButton.addEventListener("click", () => {
+      forceReload(latestVersion || (typeof APP_VERSION === "string" ? APP_VERSION : "manual"));
+    });
+  }
+
+  if (elements.updateNowButton) {
+    elements.updateNowButton.addEventListener("click", () => {
+      forceReload(latestVersion || (typeof APP_VERSION === "string" ? APP_VERSION : "manual"));
+    });
+  }
+}
+
+if (elements.versionLabel) elements.versionLabel.textContent = `版本 ${APP_VERSION}`;
+elements.webdavUrl.value = state.webdav.url;
+elements.webdavUsername.value = state.webdav.username;
+elements.webdavPassword.value = state.webdav.password;
+elements.webdavFilePath.value = state.webdav.filePath;
+
+bindEvents();
+bindSettingsDismissal();
+checkForUpdates({ force: true });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkForUpdates();
+});
+window.addEventListener("focus", () => checkForUpdates());
+renderPages();

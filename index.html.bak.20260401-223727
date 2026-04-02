@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>口算题生成器</title>
+    <link rel="stylesheet" href="./styles.css?v=2026.04.01.23" />
+    <link rel="stylesheet" href="./print.css?v=2026.04.01.23" media="print" />
+  </head>
+  <body>
+    <div class="mm-app">
+      <header class="mm-topbar">
+        <div class="mm-topbar-main">
+          <div class="mm-title-block">
+            <div class="mm-title">口算题生成器</div>
+            <div class="mm-status-strip" aria-live="polite">
+              <span id="pageBadge" class="mm-pill mm-pill-accent">未生成</span>
+              <span id="layoutSummaryLabel" class="mm-pill">--</span>
+              <span id="summaryLabel" class="mm-pill">准备中</span>
+            </div>
+          </div>
+
+          <div class="mm-toolbar">
+            <button id="generateButton" class="mm-button mm-button-primary" type="button">生成题纸</button>
+            <button id="exportPdfButton" class="mm-button mm-button-secondary" type="button">导出 PDF</button>
+
+            <details class="mm-settings">
+              <summary class="mm-button mm-button-ghost" aria-label="设置">设置</summary>
+              <div class="mm-settings-panel">
+                <section class="mm-settings-group">
+                  <h3 class="mm-settings-heading">导入 / 导出设置</h3>
+                  <div class="mm-settings-actions">
+                    <button id="exportSettingsButton" class="mm-button mm-button-ghost" type="button">导出设置</button>
+                    <button id="importSettingsButton" class="mm-button mm-button-ghost" type="button">导入设置</button>
+                    <input id="importSettingsInput" type="file" accept="application/json" hidden />
+                  </div>
+                </section>
+
+                <section class="mm-settings-group">
+                  <h3 class="mm-settings-heading">WebDAV</h3>
+                  <div class="mm-settings-grid">
+                    <label class="field">
+                      <span>服务地址</span>
+                      <input id="webdavUrl" data-webdav-field="url" type="url" placeholder="https://example.com/dav/" />
+                    </label>
+                    <label class="field">
+                      <span>用户名</span>
+                      <input id="webdavUsername" data-webdav-field="username" type="text" autocomplete="username" />
+                    </label>
+                    <label class="field">
+                      <span>密码</span>
+                      <input id="webdavPassword" data-webdav-field="password" type="password" autocomplete="current-password" />
+                    </label>
+                    <label class="field">
+                      <span>文件名</span>
+                      <input id="webdavFilePath" data-webdav-field="filePath" type="text" placeholder="mental-math-settings.json" />
+                    </label>
+                  </div>
+                  <div class="mm-settings-actions">
+                    <button id="webdavUploadButton" class="mm-button mm-button-secondary" type="button">上传到 WebDAV</button>
+                    <button id="webdavDownloadButton" class="mm-button mm-button-ghost" type="button">从 WebDAV 拉取</button>
+                  </div>
+                </section>
+
+                <div class="mm-settings-foot">
+                  <span id="versionLabel" class="mm-meta-text">--</span>
+                  <span id="configToolStatus" class="mm-meta-text" data-state="info">设置工具已就绪。</span>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </header>
+
+      <div class="mm-workspace">
+        <aside class="mm-sidebar">
+          <section class="mm-panel">
+            <header class="mm-panel-head">
+              <h2>试卷版式</h2>
+            </header>
+            <div class="mm-form-grid">
+              <label class="field mm-span-2">
+                <span>试卷标题</span>
+                <input id="paperTitleInput" type="text" placeholder="例如：四年级数学练习" />
+              </label>
+              <label class="field">
+                <span>每行题数</span>
+                <input id="layoutColumns" type="number" min="2" max="8" step="1" />
+              </label>
+              <label class="field">
+                <span>每列题数</span>
+                <input id="layoutRows" type="number" min="5" max="40" step="1" />
+              </label>
+              <label class="field">
+                <span>每页题数</span>
+                <input id="layoutPerPage" type="number" min="10" max="300" step="1" />
+              </label>
+              <label class="field">
+                <span>页数</span>
+                <input id="layoutPageCount" type="number" min="1" max="20" step="1" />
+              </label>
+            </div>
+          </section>
+
+          <section class="mm-panel">
+            <header class="mm-panel-head">
+              <h2>分配</h2>
+            </header>
+            <div class="mm-allocation-summary" aria-live="polite">
+              <div class="mm-allocation-state">
+                <strong id="allocationStatus">等待计算</strong>
+                <small id="allocationDetail"></small>
+              </div>
+              <div class="mm-metrics">
+                <small id="fixedCountLabel" class="mm-metric-pill"></small>
+                <small id="ratioCountLabel" class="mm-metric-pill"></small>
+              </div>
+            </div>
+
+            <div class="mm-mode-grid">
+              <label class="field field-block">
+                <span>分配模式</span>
+                <div id="distributionModeGroup" class="radio-group"></div>
+              </label>
+              <label class="field field-block">
+                <span>排列方式</span>
+                <div id="arrangementModeGroup" class="radio-group"></div>
+              </label>
+            </div>
+          </section>
+
+          <section class="mm-panel">
+            <header class="mm-panel-head">
+              <h2>题型</h2>
+            </header>
+
+            <div id="allocationAddButtons" class="add-group-buttons"></div>
+            <div id="allocationConfigurator" class="allocation-configurator"></div>
+            <p id="errorBanner" class="error-banner" hidden></p>
+          </section>
+        </aside>
+
+        <main class="mm-preview">
+          <header class="mm-preview-head">
+            <h2 id="previewTitle">题纸预览</h2>
+          </header>
+
+          <div id="emptyState" class="empty-state" hidden>
+            <strong>先添加并启用题型，再生成题纸</strong>
+            <span>完成左侧配置后，这里会出现分页题纸预览。你可以先调整版式，再决定是否导出 PDF。</span>
+          </div>
+
+          <div class="paper-scroller">
+            <div id="paperList" class="paper-list" aria-live="polite"></div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <template id="pageTemplate">
+      <section class="question-page">
+        <header class="page-header">
+          <p class="page-title"></p>
+          <p class="page-date">日期：____________</p>
+        </header>
+        <div class="question-grid"></div>
+      </section>
+    </template>
+
+    <template id="questionTemplate">
+      <article class="question-item">
+        <span class="question-no"></span>
+        <div class="question-text"></div>
+      </article>
+    </template>
+
+    <script src="./config.js?v=2026.04.01.23"></script>
+    <script src="./generators.js?v=2026.04.01.23"></script>
+    <script src="./app.js?v=2026.04.01.23"></script>
+  </body>
+</html>

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>口算题生成器</title>
+    <link rel="stylesheet" href="./styles.css?v=2026.04.01.17" />
+    <link rel="stylesheet" href="./print.css?v=2026.04.01.17" media="print" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hero">
+        <div class="hero-copy-block">
+          <p class="hero-kicker">MENTAL MATH STUDIO</p>
+          <h1>把口算题纸做得像一件真正的教学工具</h1>
+          <p class="hero-copy">不是简陋表单，不是后台拼装页。这里用更清晰的结构去配置题型、分配题量、预览版式，再一键生成适合打印的高质量练习纸。</p>
+        </div>
+        <aside class="hero-stats">
+          <div class="hero-stat">
+            <span>当前版本</span>
+            <strong id="versionLabel">--</strong>
+          </div>
+          <div class="hero-stat hero-stat-wide">
+            <span>生成摘要</span>
+            <strong id="summaryLabel">准备中</strong>
+          </div>
+          <div class="hero-stat">
+            <span>版式概览</span>
+            <strong id="layoutSummaryLabel">--</strong>
+          </div>
+          <div class="hero-stat hero-stat-accent">
+            <span>生成状态</span>
+            <strong id="pageBadge">未生成</strong>
+          </div>
+        </aside>
+      </section>
+
+      <section class="dashboard-grid">
+        <section class="control-stage panel">
+          <div class="panel-topbar">
+            <div>
+              <p class="panel-kicker">Control Panel</p>
+              <h2>版式、分配与题型统一配置</h2>
+              <p class="panel-subtitle">先定义纸张结构，再拆分题型与题量，最后进入预览与打印。</p>
+            </div>
+
+            <details class="tool-menu">
+              <summary class="tool-menu-trigger">工具箱</summary>
+              <div class="tool-menu-panel">
+                <section class="settings-tools">
+                  <article class="tool-card">
+                    <div>
+                      <p class="panel-kicker">配置工具</p>
+                      <h3>导入 / 导出设置</h3>
+                    </div>
+                    <div class="tool-actions">
+                      <button id="exportSettingsButton" class="ghost-button" type="button">导出设置</button>
+                      <button id="importSettingsButton" class="ghost-button" type="button">导入设置</button>
+                      <input id="importSettingsInput" type="file" accept="application/json" hidden />
+                    </div>
+                  </article>
+
+                  <article class="tool-card">
+                    <div>
+                      <p class="panel-kicker">WebDAV</p>
+                      <h3>同步配置 JSON</h3>
+                    </div>
+                    <div class="tool-grid">
+                      <label class="field">
+                        <span>服务地址</span>
+                        <input id="webdavUrl" data-webdav-field="url" type="url" placeholder="https://example.com/dav/" />
+                      </label>
+                      <label class="field">
+                        <span>用户名</span>
+                        <input id="webdavUsername" data-webdav-field="username" type="text" autocomplete="username" />
+                      </label>
+                      <label class="field">
+                        <span>密码</span>
+                        <input id="webdavPassword" data-webdav-field="password" type="password" autocomplete="current-password" />
+                      </label>
+                      <label class="field">
+                        <span>文件名</span>
+                        <input id="webdavFilePath" data-webdav-field="filePath" type="text" placeholder="mental-math-settings.json" />
+                      </label>
+                    </div>
+                    <div class="tool-actions">
+                      <button id="webdavUploadButton" class="secondary-button" type="button">上传到 WebDAV</button>
+                      <button id="webdavDownloadButton" class="ghost-button" type="button">从 WebDAV 拉取</button>
+                    </div>
+                  </article>
+                </section>
+                <p id="configToolStatus" class="tool-status" data-state="info">设置工具已就绪。</p>
+              </div>
+            </details>
+          </div>
+
+          <div class="layout-and-status-grid">
+            <article class="feature-card feature-card-strong">
+              <div class="feature-card-head">
+                <div>
+                  <p class="panel-kicker">Paper Layout</p>
+                  <h3>试卷版式</h3>
+                </div>
+                <span class="feature-chip">可打印</span>
+              </div>
+              <div class="layout-grid">
+                <label class="field span-2">
+                  <span>试卷标题</span>
+                  <input id="paperTitleInput" type="text" placeholder="例如：四年级数学练习" />
+                </label>
+                <label class="field">
+                  <span>每行题数</span>
+                  <input id="layoutColumns" type="number" min="2" max="8" step="1" />
+                </label>
+                <label class="field">
+                  <span>每列题数</span>
+                  <input id="layoutRows" type="number" min="5" max="40" step="1" />
+                </label>
+                <label class="field">
+                  <span>每页题数</span>
+                  <input id="layoutPerPage" type="number" min="10" max="300" step="1" />
+                </label>
+                <label class="field">
+                  <span>页数</span>
+                  <input id="layoutPageCount" type="number" min="1" max="20" step="1" />
+                </label>
+              </div>
+            </article>
+
+            <article class="feature-card status-card">
+              <div class="feature-card-head">
+                <div>
+                  <p class="panel-kicker">Allocation</p>
+                  <h3>分配状态</h3>
+                </div>
+                <span class="feature-chip feature-chip-accent">实时计算</span>
+              </div>
+              <strong id="allocationStatus">等待计算</strong>
+              <small id="allocationDetail"></small>
+              <div class="metric-pills">
+                <small id="fixedCountLabel" class="metric-pill"></small>
+                <small id="ratioCountLabel" class="metric-pill"></small>
+              </div>
+            </article>
+          </div>
+
+          <section class="allocator panel-surface">
+            <div class="allocator-topbar">
+              <div>
+                <p class="panel-kicker">Type Composer</p>
+                <h3>添加题型并设置分配逻辑</h3>
+                <p class="panel-subtitle">每种题型都作为一个独立卡片存在，可启用、备注、设置题量和打开高级规则。</p>
+              </div>
+              <div class="allocator-mode-strip">
+                <label class="field field-block allocation-mode-control">
+                  <span>分配模式</span>
+                  <div id="distributionModeGroup" class="radio-group"></div>
+                </label>
+                <label class="field field-block allocation-mode-control">
+                  <span>排列方式</span>
+                  <div id="arrangementModeGroup" class="radio-group"></div>
+                </label>
+              </div>
+            </div>
+
+            <div id="allocationAddButtons" class="add-group-buttons redesign-add-group-buttons"></div>
+            <div id="allocationConfigurator" class="allocation-configurator"></div>
+          </section>
+
+          <p id="errorBanner" class="error-banner" hidden></p>
+
+          <div class="action-dock">
+            <button id="generateButton" class="primary-button" type="button">生成题纸</button>
+            <button id="exportPdfButton" class="secondary-button" type="button">导出 PDF</button>
+          </div>
+        </section>
+
+        <section class="preview-stage panel">
+          <div class="panel-topbar preview-topbar">
+            <div>
+              <p class="panel-kicker">Preview Stage</p>
+              <h2 id="previewTitle">题纸预览</h2>
+              <p class="panel-subtitle">右侧像桌面排版区一样实时显示结果，生成后可快速检查版心、节奏和题号密度。</p>
+            </div>
+          </div>
+
+          <div id="emptyState" class="empty-state" hidden>
+            <div class="empty-state-art"></div>
+            <strong>先添加并启用题型，再生成题纸</strong>
+            <span>完成左侧配置后，这里会出现分页题纸预览。你可以先调整版式，再决定是否导出 PDF。</span>
+          </div>
+          <div class="paper-scroller">
+            <div id="paperList" class="paper-list" aria-live="polite"></div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <template id="pageTemplate">
+      <section class="question-page">
+        <header class="page-header">
+          <p class="page-title"></p>
+          <p class="page-date">日期：____________</p>
+        </header>
+        <div class="question-grid"></div>
+      </section>
+    </template>
+
+    <template id="questionTemplate">
+      <article class="question-item">
+        <span class="question-no"></span>
+        <div class="question-text"></div>
+      </article>
+    </template>
+
+    <script src="./config.js?v=2026.04.01.17"></script>
+    <script src="./generators.js?v=2026.04.01.17"></script>
+    <script src="./app.js?v=2026.04.01.17"></script>
+  </body>
+</html>
